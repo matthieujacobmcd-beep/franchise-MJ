@@ -4088,15 +4088,15 @@ tr.b td{font-weight:800;background:#e7eefb}tr.k td{font-weight:800;background:#e
 @media print{.bar,.hint{display:none!important}.wrap{padding:0!important;display:block!important}.pg{box-shadow:none!important;padding:0!important}}
 </style>
 <div class="bar"><span>${E('Budget & PNL · Vision Franchise ' + Ty)}</span><button class="pri" id="go" type="button">${bdfIco('print', 16, 8)}Imprimer / Enregistrer en PDF</button><button class="sec" id="x" type="button">Fermer</button></div>
-<div class="hint">Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF » (ou votre imprimante), format A4 paysage. Le tableau est ajusté à la largeur de la page ; s'il est long, il continue sur la page suivante avec ses titres.</div>
+<div class="hint">Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF » (ou votre imprimante), format A4 paysage (sur Safari, choisissez l'orientation « Paysage »). Le tableau est ajusté à la largeur de la page ; s'il est long, il continue sur la page suivante avec ses titres.</div>
 <div class="wrap"><div class="pg" id="pg"><div class="sheet" id="sheet"><h1>${E('Budget & PNL · Vision Franchise ' + Ty)}</h1><div class="sub">${allFinal ? 'Définitif : tous les budgets sont finalisés' : 'PROVISOIRE : au moins un restaurant n\'a pas de budget finalisé'} · établi le ${bdfStamp()} · % = part du CA alimentaire</div>
 <table><thead><tr><th>Année ${Ty}</th>${th}</tr></thead><tbody>${rows}</tbody></table>
 <div class="note">Montants annuels du compte de résultat prévisionnel de chaque restaurant (version la plus avancée du circuit de validation ; « Finalisé » = publié par le franchisé). Les salaires par poste ne sont repris que si l'accès de la personne y donne droit.</div></div></div></div>`;
   document.body.appendChild(host);
   const st = document.createElement('style'); st.id = 'bdfCss';
-  st.textContent = '@page{size:A4 landscape;margin:8mm}@media print{body.bdf-on>*:not(#bdfOv){display:none!important}body.bdf-on{margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}#bdfOv{position:static!important;inset:auto!important;overflow:visible!important;background:#fff!important}}';
+  st.textContent = '@page{size:A4 landscape;margin:8mm}@media print{body.bdf-on>*:not(#bdfOv){display:none!important}body.bdf-on{min-height:0!important;margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}#bdfOv{position:static!important;inset:auto!important;overflow:visible!important;background:#fff!important}}';
   document.head.appendChild(st); document.body.classList.add('bdf-on'); document.addEventListener('keydown', bdfPdfKey);
-  const sheet = sr.getElementById('sheet'), natural = sheet.scrollWidth, avail = (297 - 16) / 25.4 * 96, zPrint = Math.min(1, avail / natural), zScreen = Math.min(1, (window.innerWidth - 56) / natural);
+  const sheet = sr.getElementById('sheet'), natural = sheet.scrollWidth, avail = (297 - 22) / 25.4 * 96, zPrint = Math.min(1, avail / natural), zScreen = Math.min(1, (window.innerWidth - 56) / natural);
   sheet.style.zoom = zScreen;
   sr.getElementById('go').onclick = () => { sheet.style.zoom = zPrint; try { window.print(); } finally { setTimeout(() => { sheet.style.zoom = zScreen; }, 600); } };
   sr.getElementById('x').onclick = bdfPdfClose;
@@ -4146,7 +4146,7 @@ function pxpRepasBlocks(doc) {
 function pxpPageHtml(o) {
   const bl = o.canal === 'repas' ? pxpRepasBlocks(o.doc) : pxpBlocks(o), rules = o.canal === 'repas' && (o.doc.repasRegles || []).length ? `<div class="rg">${o.doc.repasRegles.map(t => `<div>${pxpEsc(t)}</div>`).join('')}</div>` : '';
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${pxpEsc(o.title)}</title><style>
-@page { size: A4 landscape; margin: 5mm; }
+@page { size: A4 landscape; margin: 10mm; }
 * { box-sizing: border-box; } html, body { margin: 0; padding: 0; background: #fff; } body { font-family: 'Segoe UI Historic','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; color: #000; }
 .fit { transform-origin: top left; width: max-content; }
 .hd { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 4px; font-size: 9px; color: #555; } .hd b { font-size: 12px; color: #000; letter-spacing: .3px; }
@@ -4179,22 +4179,22 @@ function pxpPrint(o) {
 .bar span{flex:1 1 220px;font-weight:700;font-size:13px;opacity:.9}.bar button{font:700 14px system-ui,-apple-system,Arial,sans-serif;border:0;border-radius:9px;padding:9px 16px;cursor:pointer}.bar .pri{background:#f59e0b;color:#111}.bar .sec{background:#374151;color:#fff}
 .hint{padding:6px 14px;background:#fef3c7;color:#78350f;font:12px/1.4 system-ui,-apple-system,Arial,sans-serif}
 .wrap{padding:14px;display:flex;justify-content:center}
-.pg{width:287mm;height:200mm;overflow:hidden;background:#fff;box-shadow:0 6px 28px rgba(0,0,0,.35);position:relative;flex:0 0 auto}
+.pg{width:277mm;height:190mm;overflow:hidden;background:#fff;box-shadow:0 6px 28px rgba(0,0,0,.35);position:relative;flex:0 0 auto}
 @media print{.bar,.hint{display:none!important}.wrap{padding:0!important;display:block!important}.pg{box-shadow:none!important;zoom:1!important;margin:0 auto!important}}
-.sheet{font-family:'Segoe UI Historic','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#000;background:#fff;width:287mm;height:200mm;overflow:hidden}
+.sheet{font-family:'Segoe UI Historic','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#000;background:#fff;width:277mm;height:190mm;overflow:hidden}
 </style>
 <div class="bar"><span>${pxpEsc(o.title)}${o.sub ? ' · ' + pxpEsc(o.sub) : ''}</span><button class="pri" id="go" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:8px" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Imprimer / Enregistrer en PDF</button><button class="sec" id="x" type="button">Fermer</button></div>
-<div class="hint">Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF » (ou votre imprimante) : la feuille tient sur une page A4 paysage.</div>
+<div class="hint">Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF » (ou votre imprimante) : la feuille tient sur une page A4 paysage. Sur Safari (Mac, iPad), choisissez aussi l'orientation « Paysage ».</div>
 <div class="wrap"><div class="pg" id="pg"><div class="sheet">${dom.body.innerHTML}</div></div></div>`;
   document.body.appendChild(host);
   const st = document.createElement('style'); st.id = 'pxpCss';
-  st.textContent = '@page{size:A4 landscape;margin:5mm}@media print{body.pxp-on>*:not(#pxpOv){display:none!important}body.pxp-on{margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}#pxpOv{position:static!important;inset:auto!important;overflow:visible!important;background:#fff!important}}';
+  st.textContent = '@page{size:A4 landscape;margin:10mm}@media print{body.pxp-on>*:not(#pxpOv){display:none!important}body.pxp-on{min-height:0!important;margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}#pxpOv{position:static!important;inset:auto!important;overflow:visible!important;background:#fff!important}}';
   document.head.appendChild(st); document.body.classList.add('pxp-on'); document.addEventListener('keydown', pxpKey);
   const fit = sr.getElementById('pg') && sr.querySelector('.fit');
-  if (fit) { fit.style.transform = 'none'; const W = 287 / 25.4 * 96, H = 200 / 25.4 * 96, w = fit.scrollWidth, h = fit.scrollHeight, s = Math.min(o.canal === 'repas' ? 1.25 : 1, H / h, W / w);
+  if (fit) { fit.style.transform = 'none'; const W = 277 / 25.4 * 96, H = 190 / 25.4 * 96, w = fit.scrollWidth, h = fit.scrollHeight, s = Math.min(o.canal === 'repas' ? 1.25 : 1, H / h, W / w);
     const pos = o.canal === 'repas' ? 'translate(' + Math.max(0, (W - w * s) / 2) + 'px,' + Math.max(0, (H - h * s) / 2) + 'px) ' : '';                                   // feuille des repas : agrandie jusqu'à remplir la page (au plus ×1,25) et centrée sur la page, en largeur et en hauteur
     fit.style.transform = pos + 'scale(' + s + ')'; }
-  const zoom = Math.min(1, (window.innerWidth - 28) / (287 / 25.4 * 96)); if (zoom < 1) sr.getElementById('pg').style.zoom = zoom;      // petit écran : aperçu réduit (l'impression reste à l'échelle 1)
+  const zoom = Math.min(1, (window.innerWidth - 28) / (277 / 25.4 * 96)); if (zoom < 1) sr.getElementById('pg').style.zoom = zoom;      // petit écran : aperçu réduit (l'impression reste à l'échelle 1)
   sr.getElementById('go').onclick = () => { const pg = sr.getElementById('pg'), z = pg.style.zoom; pg.style.zoom = ''; try { window.print(); } finally { setTimeout(() => { pg.style.zoom = z; }, 400); } };
   sr.getElementById('x').onclick = pxpClose;
 }

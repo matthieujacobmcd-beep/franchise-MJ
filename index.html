@@ -9343,6 +9343,9 @@ table.ig tr.tot td { font-weight:800; }
 .ig-blk td.n { color:#222; }
 .ig-empty td { color:#9a9a9a; }
 @media (max-width:700px) { .ig-bar { padding:8px 10px; } }
+</style>
+<!-- Règles d'impression du rapport « Indices » : ACTIVES SEULEMENT quand le rapport est affiché (igPrintCss). Toujours actives, elles masquaient tout le reste à l'impression : feuille blanche pour les évaluations et les prix. -->
+<style id="igPrintCss" media="not all">
 @media print {
   @page { size:A4 portrait; margin:0; }
   html, body { overflow:visible !important; height:auto !important; }
@@ -9754,7 +9757,8 @@ function igOpenModal() {
   const upd = () => { const e = (s.byWeek || {})[sel.value] || {}; document.getElementById('igEv').value = e.ev || ''; document.getElementById('igCamp').value = e.camp || ''; try { igRenderCheck(sel.value); } catch (err) { console.error(err); } };
   sel.onchange = upd; upd(); mv.classList.add('open');
 }
-function igClose() { document.getElementById('igModal').classList.remove('open'); document.getElementById('igOverlay').classList.remove('open'); document.body.style.overflow = ''; }
+function igPrintCss(on) { const s = document.getElementById('igPrintCss'); if (s) s.media = on ? 'all' : 'not all'; }
+function igClose() { igPrintCss(false); document.getElementById('igModal').classList.remove('open'); document.getElementById('igOverlay').classList.remove('open'); document.body.style.overflow = ''; }
 function igGo() {
   const key = document.getElementById('igWeek').value, ev = document.getElementById('igEv').value.trim(), camp = document.getElementById('igCamp').value.trim();
   const s = igLoad(); s.byWeek = s.byWeek || {}; s.byWeek[key] = { ev, camp }; igSave(s);
@@ -9765,7 +9769,7 @@ function igGo() {
   document.getElementById('igBarTitle').textContent = 'Indices de gestion · ' + document.getElementById('igWeek').selectedOptions[0].textContent;
   try { const mm = igMissing(igWeeks().find(w => w.key === key)); document.getElementById('igBarWarn').textContent = mm.length ? 'Données manquantes : ' + mm.map(x => restoShort(x.r)).join(', ') : ''; } catch (e) {}
   const z = Math.min(1, (window.innerWidth - 16) / 794); document.getElementById('igPages').style.zoom = z < 1 ? z : 1;
-  document.getElementById('igModal').classList.remove('open'); ov.classList.add('open'); ov.scrollTop = 0; document.body.style.overflow = 'hidden';
+  document.getElementById('igModal').classList.remove('open'); ov.classList.add('open'); igPrintCss(true); ov.scrollTop = 0; document.body.style.overflow = 'hidden';
 }
 </script>
 
@@ -9952,7 +9956,6 @@ function igGo() {
 <style>
 #plgPrintArea{display:none}
 @media print{
-  @page{size:A4 landscape;margin:8mm}
   body.plg-printing{background:#fff!important;color:#111!important}
   body.plg-printing>*:not(#plgPrintArea){display:none!important}
   body.plg-printing #plgPrintArea{display:block!important;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:9.5px}
@@ -11018,7 +11021,8 @@ async function plgPrint() {
   a = document.createElement('div'); a.id = 'plgPrintArea'; a.innerHTML = plgPrintHtml(blocks, R, +(document.getElementById('plgXn') || {}).value || 6); document.body.appendChild(a);
   if (window.__PLG_NOPRINT) { plgXMsg('(test) zone d\'impression prête', 'ok'); return; }
   document.body.classList.add('plg-printing');
-  const fin = () => { document.body.classList.remove('plg-printing'); const x = document.getElementById('plgPrintArea'); if (x) x.remove(); window.removeEventListener('afterprint', fin); };
+  let pc = document.getElementById('plgPageCss'); if (!pc) { pc = document.createElement('style'); pc.id = 'plgPageCss'; pc.textContent = '@page{size:A4 landscape;margin:8mm}'; document.body.appendChild(pc); }      // format de page : seulement pendant l'impression du planning
+  const fin = () => { const y = document.getElementById('plgPageCss'); if (y) y.remove(); document.body.classList.remove('plg-printing'); const x = document.getElementById('plgPrintArea'); if (x) x.remove(); window.removeEventListener('afterprint', fin); };
   window.addEventListener('afterprint', fin); plgExpClose(); setTimeout(() => window.print(), 200);
 }
 async function plgExportVisuel() {
@@ -11515,7 +11519,7 @@ function pxpRepasBlocks(doc) {
 function pxpPageHtml(o) {
   const bl = o.canal === 'repas' ? pxpRepasBlocks(o.doc) : pxpBlocks(o), rules = o.canal === 'repas' && (o.doc.repasRegles || []).length ? `<div class="rg">${o.doc.repasRegles.map(t => `<div>${pxpEsc(t)}</div>`).join('')}</div>` : '';
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${pxpEsc(o.title)}</title><style>
-@page { size: A4 landscape; margin: 5mm; }
+@page { size: A4 landscape; margin: 10mm; }
 * { box-sizing: border-box; } html, body { margin: 0; padding: 0; background: #fff; } body { font-family: 'Segoe UI Historic','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; color: #000; }
 .fit { transform-origin: top left; width: max-content; }
 .hd { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 4px; font-size: 9px; color: #555; } .hd b { font-size: 12px; color: #000; letter-spacing: .3px; }
@@ -11548,22 +11552,22 @@ function pxpPrint(o) {
 .bar span{flex:1 1 220px;font-weight:700;font-size:13px;opacity:.9}.bar button{font:700 14px system-ui,-apple-system,Arial,sans-serif;border:0;border-radius:9px;padding:9px 16px;cursor:pointer}.bar .pri{background:#f59e0b;color:#111}.bar .sec{background:#374151;color:#fff}
 .hint{padding:6px 14px;background:#fef3c7;color:#78350f;font:12px/1.4 system-ui,-apple-system,Arial,sans-serif}
 .wrap{padding:14px;display:flex;justify-content:center}
-.pg{width:287mm;height:200mm;overflow:hidden;background:#fff;box-shadow:0 6px 28px rgba(0,0,0,.35);position:relative;flex:0 0 auto}
+.pg{width:277mm;height:190mm;overflow:hidden;background:#fff;box-shadow:0 6px 28px rgba(0,0,0,.35);position:relative;flex:0 0 auto}
 @media print{.bar,.hint{display:none!important}.wrap{padding:0!important;display:block!important}.pg{box-shadow:none!important;zoom:1!important;margin:0 auto!important}}
-.sheet{font-family:'Segoe UI Historic','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#000;background:#fff;width:287mm;height:200mm;overflow:hidden}
+.sheet{font-family:'Segoe UI Historic','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#000;background:#fff;width:277mm;height:190mm;overflow:hidden}
 </style>
 <div class="bar"><span>${pxpEsc(o.title)}${o.sub ? ' · ' + pxpEsc(o.sub) : ''}</span><button class="pri" id="go" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:8px" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Imprimer / Enregistrer en PDF</button><button class="sec" id="x" type="button">Fermer</button></div>
-<div class="hint">Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF » (ou votre imprimante) : la feuille tient sur une page A4 paysage.</div>
+<div class="hint">Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF » (ou votre imprimante) : la feuille tient sur une page A4 paysage. Sur Safari (Mac, iPad), choisissez aussi l'orientation « Paysage ».</div>
 <div class="wrap"><div class="pg" id="pg"><div class="sheet">${dom.body.innerHTML}</div></div></div>`;
   document.body.appendChild(host);
   const st = document.createElement('style'); st.id = 'pxpCss';
-  st.textContent = '@page{size:A4 landscape;margin:5mm}@media print{body.pxp-on>*:not(#pxpOv){display:none!important}body.pxp-on{margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}#pxpOv{position:static!important;inset:auto!important;overflow:visible!important;background:#fff!important}}';
+  st.textContent = '@page{size:A4 landscape;margin:10mm}@media print{body.pxp-on>*:not(#pxpOv){display:none!important}body.pxp-on{min-height:0!important;margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}#pxpOv{position:static!important;inset:auto!important;overflow:visible!important;background:#fff!important}}';
   document.head.appendChild(st); document.body.classList.add('pxp-on'); document.addEventListener('keydown', pxpKey);
   const fit = sr.getElementById('pg') && sr.querySelector('.fit');
-  if (fit) { fit.style.transform = 'none'; const W = 287 / 25.4 * 96, H = 200 / 25.4 * 96, w = fit.scrollWidth, h = fit.scrollHeight, s = Math.min(o.canal === 'repas' ? 1.25 : 1, H / h, W / w);
+  if (fit) { fit.style.transform = 'none'; const W = 277 / 25.4 * 96, H = 190 / 25.4 * 96, w = fit.scrollWidth, h = fit.scrollHeight, s = Math.min(o.canal === 'repas' ? 1.25 : 1, H / h, W / w);
     const pos = o.canal === 'repas' ? 'translate(' + Math.max(0, (W - w * s) / 2) + 'px,' + Math.max(0, (H - h * s) / 2) + 'px) ' : '';                                   // feuille des repas : agrandie jusqu'à remplir la page (au plus ×1,25) et centrée sur la page, en largeur et en hauteur
     fit.style.transform = pos + 'scale(' + s + ')'; }
-  const zoom = Math.min(1, (window.innerWidth - 28) / (287 / 25.4 * 96)); if (zoom < 1) sr.getElementById('pg').style.zoom = zoom;      // petit écran : aperçu réduit (l'impression reste à l'échelle 1)
+  const zoom = Math.min(1, (window.innerWidth - 28) / (277 / 25.4 * 96)); if (zoom < 1) sr.getElementById('pg').style.zoom = zoom;      // petit écran : aperçu réduit (l'impression reste à l'échelle 1)
   sr.getElementById('go').onclick = () => { const pg = sr.getElementById('pg'), z = pg.style.zoom; pg.style.zoom = ''; try { window.print(); } finally { setTimeout(() => { pg.style.zoom = z; }, 400); } };
   sr.getElementById('x').onclick = pxpClose;
 }
@@ -12262,7 +12266,7 @@ function switchEspace(name) {
 
 <!-- ════════ DÉTECTION DE MISE À JOUR ════════ -->
 <script>
-const BUILD_VERSION = '20261204-174148';
+const BUILD_VERSION = '20261204-175104';
 (function () {
   if (BUILD_VERSION === '__BUILD' + '_VERSION__') return; // template non généré
   try {
