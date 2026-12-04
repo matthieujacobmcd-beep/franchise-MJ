@@ -11549,7 +11549,7 @@ function pxpPrint(o) {
 .hint{padding:6px 14px;background:#fef3c7;color:#78350f;font:12px/1.4 system-ui,-apple-system,Arial,sans-serif}
 .wrap{padding:14px;display:flex;justify-content:center}
 .pg{width:287mm;height:200mm;overflow:hidden;background:#fff;box-shadow:0 6px 28px rgba(0,0,0,.35);position:relative;flex:0 0 auto}
-@media print{.bar,.hint{display:none!important}.wrap{padding:0!important;display:block!important}.pg{box-shadow:none!important;zoom:1!important;margin:0!important}}
+@media print{.bar,.hint{display:none!important}.wrap{padding:0!important;display:block!important}.pg{box-shadow:none!important;zoom:1!important;margin:0 auto!important}}
 .sheet{font-family:'Segoe UI Historic','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#000;background:#fff;width:287mm;height:200mm;overflow:hidden}
 </style>
 <div class="bar"><span>${pxpEsc(o.title)}${o.sub ? ' · ' + pxpEsc(o.sub) : ''}</span><button class="pri" id="go" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:8px" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Imprimer / Enregistrer en PDF</button><button class="sec" id="x" type="button">Fermer</button></div>
@@ -11560,7 +11560,9 @@ function pxpPrint(o) {
   st.textContent = '@page{size:A4 landscape;margin:5mm}@media print{body.pxp-on>*:not(#pxpOv){display:none!important}body.pxp-on{margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}#pxpOv{position:static!important;inset:auto!important;overflow:visible!important;background:#fff!important}}';
   document.head.appendChild(st); document.body.classList.add('pxp-on'); document.addEventListener('keydown', pxpKey);
   const fit = sr.getElementById('pg') && sr.querySelector('.fit');
-  if (fit) { fit.style.transform = 'none'; const W = 287 / 25.4 * 96, H = 200 / 25.4 * 96, s = Math.min(1, H / fit.scrollHeight, W / fit.scrollWidth); fit.style.transform = 'scale(' + s + ')'; }
+  if (fit) { fit.style.transform = 'none'; const W = 287 / 25.4 * 96, H = 200 / 25.4 * 96, w = fit.scrollWidth, h = fit.scrollHeight, s = Math.min(o.canal === 'repas' ? 1.25 : 1, H / h, W / w);
+    const pos = o.canal === 'repas' ? 'translate(' + Math.max(0, (W - w * s) / 2) + 'px,' + Math.max(0, (H - h * s) / 2) + 'px) ' : '';                                   // feuille des repas : agrandie jusqu'à remplir la page (au plus ×1,25) et centrée sur la page, en largeur et en hauteur
+    fit.style.transform = pos + 'scale(' + s + ')'; }
   const zoom = Math.min(1, (window.innerWidth - 28) / (287 / 25.4 * 96)); if (zoom < 1) sr.getElementById('pg').style.zoom = zoom;      // petit écran : aperçu réduit (l'impression reste à l'échelle 1)
   sr.getElementById('go').onclick = () => { const pg = sr.getElementById('pg'), z = pg.style.zoom; pg.style.zoom = ''; try { window.print(); } finally { setTimeout(() => { pg.style.zoom = z; }, 400); } };
   sr.getElementById('x').onclick = pxpClose;
@@ -12260,7 +12262,7 @@ function switchEspace(name) {
 
 <!-- ════════ DÉTECTION DE MISE À JOUR ════════ -->
 <script>
-const BUILD_VERSION = '20261203-181622';
+const BUILD_VERSION = '20261204-174148';
 (function () {
   if (BUILD_VERSION === '__BUILD' + '_VERSION__') return; // template non généré
   try {
