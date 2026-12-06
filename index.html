@@ -167,7 +167,7 @@
 </style>
 
 <script>
-const FRANCHISE_CFG = {"id": "mj", "title": "Franchise MJ", "restos": [{"key": "LOURDES", "name": "Lourdes", "short": "Lourdes", "tab": "Lourdes", "chip": "LOURDES", "noms": "Lourdes", "label": "Lourdes", "bg": "#e3f2fd", "color": "#1565c0", "perf": "LOURDES"}, {"key": "POUZAC", "name": "Pouzac", "short": "Pouzac", "tab": "Pouzac", "chip": "POUZAC", "noms": "Pouzac", "label": "Pouzac", "bg": "#e8f5e9", "color": "#15803d", "perf": "POUZAC"}], "open": {}, "markets": {}, "modules": {"interventions": "soon", "formation": "soon"}, "superviseurs": {}, "formation_links": [], "apps_script_url": "https://script.google.com/macros/s/AKfycbyM-L10erj2_PTgXVxXGU2mI_PlU-ZTFfnhVcJVam65MVPvwYxouLYVBQlMbNFzQZrp/exec", "files": {"dashboard": "index.html", "saisie": "saisie.html", "apps_script": "AppsScript_MJ.gs"}, "indices": {"oepe": 300, "r2p": 300, "analyses": 0.97, "hello": 0.9, "reseaux": 3.3, "oph": 50, "turnover": 1.0}, "auth": {"supabase_url": "https://xbxusmdcimlhhdacbobf.supabase.co", "supabase_key": "sb_publishable_Jr_2AQXQgq4a8Q_s6By8CA_eFpIxKF3", "franchise": "MJ", "mode": "both", "redirect": "https://matthieujacobmcd-beep.github.io/franchise-MJ/"}};
+const FRANCHISE_CFG = {"id": "mj", "title": "Franchise MJ", "restos": [{"key": "LOURDES", "name": "Lourdes", "short": "Lourdes", "tab": "Lourdes", "chip": "LOURDES", "noms": "Lourdes", "label": "Lourdes", "bg": "#e3f2fd", "color": "#1565c0", "perf": "LOURDES"}, {"key": "POUZAC", "name": "Pouzac", "short": "Pouzac", "tab": "Pouzac", "chip": "POUZAC", "noms": "Pouzac", "label": "Pouzac", "bg": "#e8f5e9", "color": "#15803d", "perf": "POUZAC"}], "open": {}, "markets": {}, "modules": {"interventions": "on", "formation": "soon"}, "superviseurs": {}, "formation_links": [], "apps_script_url": "https://script.google.com/macros/s/AKfycbyM-L10erj2_PTgXVxXGU2mI_PlU-ZTFfnhVcJVam65MVPvwYxouLYVBQlMbNFzQZrp/exec", "files": {"dashboard": "index.html", "saisie": "saisie.html", "apps_script": "AppsScript_MJ.gs"}, "indices": {"oepe": 300, "r2p": 300, "analyses": 0.97, "hello": 0.9, "reseaux": 3.3, "oph": 50, "turnover": 1.0}, "auth": {"supabase_url": "https://xbxusmdcimlhhdacbobf.supabase.co", "supabase_key": "sb_publishable_Jr_2AQXQgq4a8Q_s6By8CA_eFpIxKF3", "franchise": "MJ", "mode": "both", "redirect": "https://matthieujacobmcd-beep.github.io/franchise-MJ/"}, "interv": {"techniciens": false, "email": false, "inclure": ["LOURDES", "POUZAC"]}};
 // Hash SHA-256 du mot de passe (mot de passe jamais stocké en clair)
 const PWD_HASH = '69297568920297b5aef347d6db5e549c79e50e7bf880c4a8203eeff3a53c5c58';
 const SESSION_KEY = 'fmj_auth';
@@ -4163,7 +4163,7 @@ const TECHS_INTERV = {
   jean:      { name:'Jean Philippe', email:MAINTENANCE_EMAIL },
 };
 // Suivi partagé (Google Sheet via Apps Script) + routage superviseur par restaurant
-const SUIVI_URL = '';
+const SUIVI_URL = 'https://script.google.com/macros/s/AKfycbxgrppqmCdnYGERL-tqNCaeB2CxKhEYoOyDBVCGoneOm_eCwdAIhnsNbR09gnARKb6l/exec';
 const SUPERVISEURS = FRANCHISE_CFG.superviseurs || {};
 let intervUrgence = '';
 let intervSelectedTechs = new Set();
@@ -4184,6 +4184,7 @@ function resetInterventionForm() {
   ['low','medium','high'].forEach(l => { const b = document.getElementById('urg-'+l); if (b) b.className = 'interv-urgence-btn'; });
   const pv = document.getElementById('iPhotosPreview'); if (pv) pv.innerHTML = '';
   const te = document.getElementById('techError'); if (te) te.style.display = 'none';
+  try { intervApplyCfg(); } catch (e) {}
   try { emailjs.init(EMAILJS_PUBLIC_KEY); } catch(e) {}
 }
 // Compatibilité : anciennes références
@@ -4308,7 +4309,7 @@ async function sendInterventionEmail() {
   const nom    = document.getElementById('iNom').value.trim();
   const desc   = document.getElementById('iDesc').value.trim();
   if (!resto || !prenom || !nom || !desc) { alert('Remplissez tous les champs obligatoires (*)'); return; }
-  if (intervSelectedTechs.size === 0) { document.getElementById('techError').style.display='block'; return; }
+  if (IV_CFG.techniciens && intervSelectedTechs.size === 0) { document.getElementById('techError').style.display='block'; return; }
   document.getElementById('techError').style.display='none';
   const btn = document.querySelector('.interv-btn-send');
   btn.disabled = true; btn.textContent = 'Envoi...';
@@ -4350,8 +4351,9 @@ async function sendInterventionEmail() {
       demandeur:prenom+' '+nom, description:params.description, urgence:params.urgence,
       techniciens:techNames, superviseur: sup ? sup.name : '', photos: params.photos_url }, 3, j => j && j.ok, 30000);
     // 2) UN SEUL envoi EmailJS
-    let mailErr = null, mailPartial = false; try { const mr = await intervMail(params, toEmails); mailPartial = !!(mr && mr.partial); } catch (e) { mailErr = e; }
-    if (mailErr && !rowRes.ok) throw mailErr;                                  // ni enregistrée ni envoyée : on reste sur le formulaire (même identifiant au prochain essai)
+    let mailErr = null, mailPartial = false;
+    if (IV_CFG.email) { try { const mr = await intervMail(params, toEmails); mailPartial = !!(mr && mr.partial); } catch (e) { mailErr = e; } }      // franchise sans e-mail (MJ) : la demande est seulement enregistrée dans le suivi
+    if (!rowRes.ok && (mailErr || !IV_CFG.email)) throw (mailErr || { text: "la demande n'a pas pu être enregistrée dans le suivi (connexion ?). Réessayez : rien n'a été dupliqué." });      // ni enregistrée ni envoyée : on reste sur le formulaire (même identifiant au prochain essai)
     INTERV_LAST = mailErr ? { params, toEmails } : null;
     window.onbeforeunload = null;
     document.getElementById('intervForm').style.display='none';
@@ -4362,6 +4364,7 @@ async function sendInterventionEmail() {
         : `Demande transmise à l'équipe maintenance${sup && !mailPartial ? ' (avec ' + sup.name + ')' : ''} — intervenant noté : ${techNames} · ${resto}.` + (mailPartial ? " Attention : l'e-mail n'est parti qu'à la maintenance (l'envoi groupé a été refusé) : prévenez " + (sup ? sup.name : 'le superviseur') + '.' : ''))
       + (up.ok ? ` ${up.ok} photo${up.ok > 1 ? 's' : ''} enregistrée${up.ok > 1 ? 's' : ''}.` : '')
       + (rowRes.ok ? '' : " Attention : la demande est partie par e-mail mais n'a pas pu être ajoutée au suivi (réseau) : prévenez l'équipe.");
+    if (!IV_CFG.email) document.getElementById('intervSuccessMsg').textContent = 'Demande enregistrée dans le suivi · ' + resto + '.' + (up.ok ? ` ${up.ok} photo${up.ok > 1 ? 's' : ''} enregistrée${up.ok > 1 ? 's' : ''}.` : '');
     intervShowResend(!!mailErr);
     setTimeout(() => { loadSuivi(); }, 1500);   // la demande apparaît dans le suivi
     if (!mailErr) setTimeout(resetInterventionForm, 3500);     // formulaire prêt pour la suivante (sinon on laisse le bouton « Renvoyer l'e-mail »)
@@ -8955,7 +8958,7 @@ const ESB_SRC = {
   async interventions() {                                       // demandes en attente (une nouvelle demande = une nouveauté)
     if (esbSoon('interventions') || typeof SUIVI_URL === 'undefined') return;
     const d = await (await fetch(SUIVI_URL + '?_=' + Date.now(), { redirect: 'follow' })).json();
-    if (d && Array.isArray(d.items)) esbSet('interventions', esbPending(d.items));
+    if (d && Array.isArray(d.items)) esbSet('interventions', esbPending(suiviScope(d.items)));
   },
   async docs() {                                                // dossiers Drive Marketing News et Actualité Restaurant (une seule lecture)
     if (typeof DOCS_API === 'undefined') return;
@@ -9162,7 +9165,8 @@ function svxBuild(items) {                                     // classeur prêt
   const crow = [];
   items.forEach(i => (i.comments || []).filter(c => c && String(c.texte || '').trim()).forEach(c => crow.push([txt(i.id), txt(i.restaurant), dt(i.date), txt(String(i.description || '').slice(0, 140), true), txt(svxDateTime(c.date)), txt(c.auteur), txt(c.texte, true)])));
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, sheet(['N°', 'Date de la demande', 'Restaurant', 'Demandeur', 'Demande', 'Urgence', 'Intervenant(s)', 'Superviseur', 'Statut', 'Traité par', 'Date de traitement', 'Photos', 'Commentaires', 'Dernier commentaire', 'Réactivations', 'Dernière réactivation'], rows, [16, 14, 18, 18, 52, 14, 20, 18, 12, 16, 14, 28, 12, 52, 13, 52]), 'Interventions');
+  const kp = a => IV_CFG.techniciens ? a : a.filter((_, k) => k !== 6 && k !== 7);      // franchise sans technicien (MJ) : pas de colonnes Intervenant(s) / Superviseur
+  XLSX.utils.book_append_sheet(wb, sheet(kp(['N°', 'Date de la demande', 'Restaurant', 'Demandeur', 'Demande', 'Urgence', 'Intervenant(s)', 'Superviseur', 'Statut', 'Traité par', 'Date de traitement', 'Photos', 'Commentaires', 'Dernier commentaire', 'Réactivations', 'Dernière réactivation']), rows.map(kp), kp([16, 14, 18, 18, 52, 14, 20, 18, 12, 16, 14, 28, 12, 52, 13, 52])), 'Interventions');
   XLSX.utils.book_append_sheet(wb, sheet(['N° demande', 'Restaurant', 'Date de la demande', 'Demande', 'Date du commentaire', 'Auteur', 'Commentaire'], crow, [16, 18, 14, 44, 18, 16, 70]), 'Commentaires');
   return wb;
 }
@@ -9222,7 +9226,7 @@ async function svcPoll() {
   try {
     const d = await (await fetch(SUIVI_URL + '?_=' + Date.now(), { redirect: 'follow' })).json(); if (!d || !Array.isArray(d.items) || !SVC.id) return;
     const pend = {}; for (const x of (suiviItems || [])) { const p = (x.comments || []).filter(c => c.pending); if (p.length) pend[String(x.id)] = p; }
-    suiviItems = d.items; for (const x of suiviItems) { const p = pend[String(x.id)]; if (p) x.comments = (x.comments || []).concat(p.filter(c => !(x.comments || []).some(y => y.cid === c.cid))); }
+    suiviItems = suiviScope(d.items); for (const x of suiviItems) { const p = pend[String(x.id)]; if (p) x.comments = (x.comments || []).concat(p.filter(c => !(x.comments || []).some(y => y.cid === c.cid))); }
     svcRender(false); if (typeof esbSet === 'function' && typeof esbPending === 'function') esbSet('interventions', esbPending(suiviItems));
   } catch (e) {}
 }
@@ -11972,6 +11976,19 @@ body.dark-mode .suivi-sel option { background:var(--card); color:var(--text); }
   </div>
 </div>
 <script>
+// Réglages propres à la franchise (config « interv ») : intervenants, e-mails, restaurants visibles dans le suivi. PY : tout actif, sans les restaurants de MJ.
+const IV_CFG = Object.assign({ techniciens: true, email: true, inclure: null, exclure: [] }, (typeof FRANCHISE_CFG !== 'undefined' && FRANCHISE_CFG.interv) || {});
+function suiviScope(a) {      // le suivi est un seul Google Sheet : chaque franchise ne voit (et ne compte) que les demandes de SES restaurants
+  const k = s => String(s == null ? '' : s).trim().toUpperCase(), inc = IV_CFG.inclure ? IV_CFG.inclure.map(k) : null, exc = (IV_CFG.exclure || []).map(k);
+  return (a || []).filter(i => { const r = k(i.restaurant); return (!inc || inc.includes(r)) && !exc.includes(r); });
+}
+function intervApplyCfg() {   // sans intervenant (MJ) : le bloc « Intervenant(s) » du formulaire disparaît
+  const g = document.getElementById('techGrid'), f = g && g.closest('.interv-field');
+  if (f) f.style.display = IV_CFG.techniciens ? '' : 'none';
+  const te = document.getElementById('techError'); if (te && !IV_CFG.techniciens) te.style.display = 'none';
+  const sb = document.querySelector('.interv-btn-send');      // après un envoi réussi le bouton restait grisé (« Envoi... ») : impossible d'envoyer une 2e demande sans recharger la page
+  if (sb) { if (!sb.dataset.h) sb.dataset.h = sb.innerHTML; sb.disabled = false; sb.innerHTML = sb.dataset.h; }
+}
 let suiviItems = null, suiviFilter = 'all', suiviResto = 'all', suiviInterv = 'all';
 function splitTechs(s) { return String(s == null ? '' : s).split(/[,;\/·]+/).map(x => x.trim()).filter(Boolean); }
 function setSuiviResto(v) { suiviResto = v; renderSuivi(); }
@@ -11994,7 +12011,7 @@ async function loadSuivi() {
   try {
     const res = await fetch(SUIVI_URL + '?_=' + Date.now(), { method: 'GET', redirect: 'follow' });
     const data = await res.json();
-    suiviItems = (data && data.items) ? data.items : [];
+    suiviItems = suiviScope((data && data.items) ? data.items : []);
     renderSuivi();
     return;
   } catch (e) {
@@ -12010,7 +12027,7 @@ function loadSuiviJsonp() {
   function cleanup() { delete window[cbName]; if (s.parentNode) s.parentNode.removeChild(s); }
   window[cbName] = function (data) {
     clearTimeout(t); cleanup();
-    suiviItems = (data && data.items) ? data.items : [];
+    suiviItems = suiviScope((data && data.items) ? data.items : []);
     renderSuivi();
   };
   s.src = SUIVI_URL + '?callback=' + cbName + '&_=' + Date.now();
@@ -12038,7 +12055,7 @@ function renderSuivi() {
   const opt = (list, cur) => list.map(v => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('');
   const tools = `<div class="suivi-tools">
     <select class="suivi-sel" onchange="setSuiviResto(this.value)"><option value="all"${suiviResto==='all'?' selected':''}>Tous les restaurants</option>${opt(restos, suiviResto)}</select>
-    <select class="suivi-sel" onchange="setSuiviInterv(this.value)"><option value="all"${suiviInterv==='all'?' selected':''}>Tous les intervenants</option>${opt(intervs, suiviInterv)}</select>
+    ${intervs.length ? `<select class="suivi-sel" onchange="setSuiviInterv(this.value)"><option value="all"${suiviInterv==='all'?' selected':''}>Tous les intervenants</option>${opt(intervs, suiviInterv)}</select>` : ''}
     ${(suiviResto !== 'all' || suiviInterv !== 'all') ? `<button class="suivi-sel-clear" onclick="setSuiviReset()">✕ Réinitialiser</button>` : ''}
     <span class="suivi-count">${items.length} demande${items.length > 1 ? 's' : ''}</span>
     <button type="button" id="svxBtn" class="suivi-xl" onclick="suiviExportXlsx()" title="Exporter la liste affichée (filtres appliqués) et tous les commentaires au format Excel"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;vertical-align:-2px;margin-right:5px;" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Exporter Excel</button>
@@ -12052,7 +12069,7 @@ function renderSuivi() {
     h += `<tr>
       <td data-label="Date">${fdate(i.date)}</td>
       <td data-label="Restaurant"><b>${esc(i.restaurant)}</b><br><span style="color:var(--muted);font-size:.68rem">${esc(i.demandeur)}</span></td>
-      <td data-label="Demande" style="max-width:230px">${esc(i.description)}${i.photos ? ` <a href="${esc(i.photos)}" target="_blank" style="color:#0d9488;font-weight:700;white-space:nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;vertical-align:-2px;margin-right:4px;" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>photo(s)</a>` : ''}<br><span style="color:var(--muted);font-size:.68rem">→ ${esc(i.techniciens)}${i.superviseur ? ' · '+esc(i.superviseur) : ''}</span>${suiviComCell(i, done)}</td>
+      <td data-label="Demande" style="max-width:230px">${esc(i.description)}${i.photos ? ` <a href="${esc(i.photos)}" target="_blank" style="color:#0d9488;font-weight:700;white-space:nowrap"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;vertical-align:-2px;margin-right:4px;" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>photo(s)</a>` : ''}${(i.techniciens || i.superviseur) ? `<br><span style="color:var(--muted);font-size:.68rem">→ ${esc(i.techniciens)}${i.superviseur ? ' · '+esc(i.superviseur) : ''}</span>` : ''}${suiviComCell(i, done)}</td>
       <td data-label="Urgence" class="${/URGENT/i.test(urg)?'suivi-urg-high':''}">${esc(urg)}</td>
       <td data-label="Traité par" style="font-size:.72rem;color:var(--muted)">${done ? esc(i.valide_par||'') : '—'}</td>
       <td data-label="Statut"><span class="suivi-badge ${done?'sb-done':'sb-wait'}">${done?'Traité':'En attente'}</span>${suiviReactBadge(i, done)}</td>
@@ -12292,7 +12309,7 @@ function switchEspace(name) {
 
 <!-- ════════ DÉTECTION DE MISE À JOUR ════════ -->
 <script>
-const BUILD_VERSION = '20261206-162519';
+const BUILD_VERSION = '20261206-182557';
 (function () {
   if (BUILD_VERSION === '__BUILD' + '_VERSION__') return; // template non généré
   try {
