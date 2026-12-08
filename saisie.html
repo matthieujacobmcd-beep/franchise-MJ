@@ -5139,7 +5139,7 @@ const SBA = (() => {
   //    aucune écriture dans le stockage local (sauf la session, jamais renouvelée ici), ni déconnexion, ni journal de connexion. Les droits simulés remplacent mes_droits ; le serveur, lui, ne voit que le jeton réel.
   const APERCU = (() => { if (!/[?&]apercu=1(&|$)/.test(location.search)) return null; try { return JSON.parse(decodeURIComponent(String(location.hash || '').replace(/^#apercu=/, ''))) || {}; } catch (e) { return {}; } })();
   const RPC_READ = /\/rest\/v1\/rpc\/(mes_droits|acces_218_liste|connexions_liste|planning_restos|securite_restos|semaine_reglage|primes_frm_personnes)(\?|$)/, READ_POST = /^(read|wf_load|wf_list|bc_load|bc_list|px_load|px_journal|pb_cfg_load|pb_list|pb_load|wf_archives|rv_load|acc_login|acc_list)$/;
-  const apercuOk = (url, method, body) => { if (!APERCU) return true; method = String(method || 'GET').toUpperCase(); if (method === 'GET' || method === 'HEAD') return true; if (RPC_READ.test(String(url))) return true; let a = ''; try { a = JSON.parse(String(body || '{}')).action || ''; } catch (e) {} return READ_POST.test(a); };
+  const apercuOk = (url, method, body) => { if (!APERCU) return true; method = String(method || 'GET').toUpperCase(); if (method === 'GET' || method === 'HEAD') return true; if (RPC_READ.test(String(url)) || /\/storage\/v1\/object\/sign\//.test(String(url))) return true; let a = ''; try { a = JSON.parse(String(body || '{}')).action || ''; } catch (e) {} return READ_POST.test(a); };
   const APERCU_REFUS = "Aperçu : lecture seule, rien n'est enregistré.";
   let gateRes, refreshing = null, rightsC = null, legacyOk = false;
   const gate = new Promise(r => { gateRes = r; });
@@ -5166,6 +5166,14 @@ const SBA = (() => {
     let r, j = null;
     try { r = await realFetch(AU().supabase_url.replace(/\/+$/, '') + path, { method: opt.method || 'GET', headers: h, body: opt.body == null ? undefined : JSON.stringify(opt.body) }); }
     catch (e) { return { ok: false, status: 0, j: { msg: 'connexion impossible' } }; }
+    try { const t = await r.text(); j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
+    return { ok: r.ok, status: r.status, j };
+  }
+  async function upload(path, blob, tok, type) {                                 // fichier vers le stockage Supabase (octets bruts, jamais en JSON) ; refusé en aperçu
+    if (!apercuOk(path, 'POST', '')) return { ok: false, status: 0, j: { message: APERCU_REFUS } };
+    let r, j = null;
+    try { r = await realFetch(AU().supabase_url.replace(/\/+$/, '') + path, { method: 'POST', headers: { apikey: AU().supabase_key, Authorization: 'Bearer ' + tok, 'Content-Type': type, 'x-upsert': 'false' }, body: blob }); }
+    catch (e) { return { ok: false, status: 0, j: { message: 'connexion impossible' } }; }
     try { const t = await r.text(); j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
     return { ok: r.ok, status: r.status, j };
   }
@@ -5380,7 +5388,7 @@ const SBA = (() => {
     try { const tok = await token(); if (tok) await api('/rest/v1/rpc/connexion_note', { method: 'POST', tok, body: { f: AU().franchise, appli: MODULE } }); } catch (e) {}
   }
   const release = () => { legacyOk = true; gateRes(); };                         // connexion par l'ancien mot de passe partagé (mode « both »)
-  return { apercu: APERCU, enabled, strict, mode, mount, start, enter, rights, allowed, token, hasSession, logout, clear, release, api, note, view, sendLink, setPassword, MODULE, get legacy() { return legacyOk; }, get ui() { return ui; } };
+  return { apercu: APERCU, enabled, strict, mode, mount, start, enter, rights, allowed, token, hasSession, logout, clear, release, api, upload, note, view, sendLink, setPassword, MODULE, get legacy() { return legacyOk; }, get ui() { return ui; } };
 })();
 
 // ══ Catalogue des tuiles d'accès (partagé dashboard + saisie) : une tuile = un onglet, avec un niveau ══

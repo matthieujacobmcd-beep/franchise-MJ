@@ -224,7 +224,7 @@ const SBA = (() => {
   //    aucune écriture dans le stockage local (sauf la session, jamais renouvelée ici), ni déconnexion, ni journal de connexion. Les droits simulés remplacent mes_droits ; le serveur, lui, ne voit que le jeton réel.
   const APERCU = (() => { if (!/[?&]apercu=1(&|$)/.test(location.search)) return null; try { return JSON.parse(decodeURIComponent(String(location.hash || '').replace(/^#apercu=/, ''))) || {}; } catch (e) { return {}; } })();
   const RPC_READ = /\/rest\/v1\/rpc\/(mes_droits|acces_218_liste|connexions_liste|planning_restos|securite_restos|semaine_reglage|primes_frm_personnes)(\?|$)/, READ_POST = /^(read|wf_load|wf_list|bc_load|bc_list|px_load|px_journal|pb_cfg_load|pb_list|pb_load|wf_archives|rv_load|acc_login|acc_list)$/;
-  const apercuOk = (url, method, body) => { if (!APERCU) return true; method = String(method || 'GET').toUpperCase(); if (method === 'GET' || method === 'HEAD') return true; if (RPC_READ.test(String(url))) return true; let a = ''; try { a = JSON.parse(String(body || '{}')).action || ''; } catch (e) {} return READ_POST.test(a); };
+  const apercuOk = (url, method, body) => { if (!APERCU) return true; method = String(method || 'GET').toUpperCase(); if (method === 'GET' || method === 'HEAD') return true; if (RPC_READ.test(String(url)) || /\/storage\/v1\/object\/sign\//.test(String(url))) return true; let a = ''; try { a = JSON.parse(String(body || '{}')).action || ''; } catch (e) {} return READ_POST.test(a); };
   const APERCU_REFUS = "Aperçu : lecture seule, rien n'est enregistré.";
   let gateRes, refreshing = null, rightsC = null, legacyOk = false;
   const gate = new Promise(r => { gateRes = r; });
@@ -251,6 +251,14 @@ const SBA = (() => {
     let r, j = null;
     try { r = await realFetch(AU().supabase_url.replace(/\/+$/, '') + path, { method: opt.method || 'GET', headers: h, body: opt.body == null ? undefined : JSON.stringify(opt.body) }); }
     catch (e) { return { ok: false, status: 0, j: { msg: 'connexion impossible' } }; }
+    try { const t = await r.text(); j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
+    return { ok: r.ok, status: r.status, j };
+  }
+  async function upload(path, blob, tok, type) {                                 // fichier vers le stockage Supabase (octets bruts, jamais en JSON) ; refusé en aperçu
+    if (!apercuOk(path, 'POST', '')) return { ok: false, status: 0, j: { message: APERCU_REFUS } };
+    let r, j = null;
+    try { r = await realFetch(AU().supabase_url.replace(/\/+$/, '') + path, { method: 'POST', headers: { apikey: AU().supabase_key, Authorization: 'Bearer ' + tok, 'Content-Type': type, 'x-upsert': 'false' }, body: blob }); }
+    catch (e) { return { ok: false, status: 0, j: { message: 'connexion impossible' } }; }
     try { const t = await r.text(); j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
     return { ok: r.ok, status: r.status, j };
   }
@@ -465,7 +473,7 @@ const SBA = (() => {
     try { const tok = await token(); if (tok) await api('/rest/v1/rpc/connexion_note', { method: 'POST', tok, body: { f: AU().franchise, appli: MODULE } }); } catch (e) {}
   }
   const release = () => { legacyOk = true; gateRes(); };                         // connexion par l'ancien mot de passe partagé (mode « both »)
-  return { apercu: APERCU, enabled, strict, mode, mount, start, enter, rights, allowed, token, hasSession, logout, clear, release, api, note, view, sendLink, setPassword, MODULE, get legacy() { return legacyOk; }, get ui() { return ui; } };
+  return { apercu: APERCU, enabled, strict, mode, mount, start, enter, rights, allowed, token, hasSession, logout, clear, release, api, upload, note, view, sendLink, setPassword, MODULE, get legacy() { return legacyOk; }, get ui() { return ui; } };
 })();
 
 // ══ Catalogue des tuiles d'accès (partagé dashboard + saisie) : une tuile = un onglet, avec un niveau ══
@@ -9969,6 +9977,17 @@ function igGo() {
 #espace-planning .plg-cm.del.me{padding-right:11px}
 #espace-planning .plg-cx{position:absolute;top:2px;right:4px;border:0;background:transparent;color:inherit;cursor:pointer;font-size:.72rem;opacity:.55;padding:2px 4px;line-height:1}
 #espace-planning .plg-cm:hover .plg-cx,#espace-planning .plg-cx:focus{opacity:1}
+#espace-planning .plg-pimg{display:block;margin:3px 0 2px}
+#espace-planning .plg-pimg img{display:block;max-width:100%;max-height:210px;min-width:90px;min-height:60px;border-radius:9px;background:rgba(127,127,127,.18);object-fit:cover}
+#espace-planning .plg-pdoc{display:flex;align-items:center;gap:9px;margin:3px 0 2px;padding:7px 10px;border-radius:9px;background:var(--card);color:var(--text);border:1px solid var(--border);text-decoration:none;white-space:normal}
+#espace-planning .plg-pdoc b{display:block;font-size:.8rem;line-height:1.3;word-break:break-word}
+#espace-planning .plg-pdoc small{display:block;font-size:.66rem;color:var(--muted)}
+#espace-planning .plg-pdoc svg,#espace-planning .plg-pj svg{flex-shrink:0}
+#espace-planning .plg-pj{display:flex;align-items:center;gap:9px;padding:7px 10px;border:1.5px dashed var(--gold);border-radius:10px;font-size:.8rem;font-weight:700;color:var(--text)}
+#espace-planning .plg-pj span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#espace-planning .plg-pj button{border:0;background:transparent;color:var(--muted);cursor:pointer;font:inherit;font-size:.9rem;padding:2px 6px}
+#espace-planning .plg-clip{flex-shrink:0;width:42px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid var(--border);border-radius:12px;background:var(--card);color:var(--muted);cursor:pointer}
+#espace-planning .plg-clip:hover,#espace-planning .plg-clip:focus-visible{border-color:var(--gold);color:var(--text)}
 #espace-planning .plg-tph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;font-size:.84rem}
 #espace-planning .plg-i{display:inline-block;width:14px;height:14px;vertical-align:-2px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 #espace-planning .ic{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:var(--e-bg);color:var(--e-color);flex-shrink:0}
@@ -11102,7 +11121,7 @@ async function plgExport() {                                                 // 
 // Un fil de discussion par restaurant (table planning_chat : supabase/migration_planning_chat.sql), dans la tuile « Chat ». Visible des personnes qui ont le planning de ce restaurant ET la tuile d'accès
 // « Planning · Chat du restaurant » (Équipes : 1 lecture, 2 lecture et écriture). Les messages ne se modifient ni ne se suppriment. Pas de temps réel : lecture régulière (10 s fil ouvert, 30 s sinon pour les pastilles).
 const PLG_CK = 'fmj_plgchat';                                                   // par appareil : { restaurant : dernier message vu }
-PLG.chat = { by: {}, seen: (() => { try { return JSON.parse(localStorage.getItem(PLG_CK) || '{}') || {}; } catch (e) { return {}; } })(), unread: {}, ok: null, at: 0, busy: {}, draft: {}, init: false, sending: false };
+PLG.chat = { by: {}, seen: (() => { try { return JSON.parse(localStorage.getItem(PLG_CK) || '{}') || {}; } catch (e) { return {}; } })(), unread: {}, ok: null, at: 0, busy: {}, draft: {}, init: false, sending: false, pj: {}, urls: {}, pieces: undefined };
 const plgChLvl = () => { const a = PLG.rights && PLG.rights.acces; return (PLG.rights && (PLG.rights.modules || []).includes('planning') && a && typeof a === 'object') ? (+a.pchat || 0) : 0; };
 const plgChOn = () => plgChLvl() >= 1 && PLG.chat.ok === true;                 // la tuile n'apparaît qu'une fois la base reconnue (table installée)
 const plgChSeenSave = () => { try { localStorage.setItem(PLG_CK, JSON.stringify(PLG.chat.seen)); } catch (e) { } };
@@ -11147,7 +11166,8 @@ async function plgChFetchNew(R) {
     if (!r.ok) { if (plgChDown(r)) { PLG.chat.ok = false; plgChPill(); } return 0; }
     const rows = (r.j || []).slice().reverse(), sig = rows.map(m => m.id + (m.supprime_le ? 'x' : '')).join(','), add = c.loaded ? rows.filter(m => m.id > c.last) : rows, changed = !c.loaded || sig !== c.sig;
     c.loaded = true; c.sig = sig; c.msgs = rows; if (rows.length) c.last = rows[rows.length - 1].id;
-    if (R === PLG.resto && PLG.tile === 'chat') { if (changed) plgChPaint(R, add.length > 0); plgChMarkSeen(R); }
+    let signed = false; try { signed = await plgChSign(R); } catch (e) { }          // pièces jointes : liens temporaires (renouvelés avant leur expiration)
+    if (R === PLG.resto && PLG.tile === 'chat') { if (changed || signed) plgChPaint(R, add.length > 0); plgChMarkSeen(R); }
     if (changed || !c.msgs.length) plgChBadges();                               // résumé de la tuile (dernier message)
     return add.length;
   } finally { PLG.chat.busy[R] = false; }
@@ -11169,7 +11189,7 @@ function plgChList(R) {
     const d = plgChDay(m.cree_le), mine = String(m.auteur_email).toLowerCase() === me, del = !!m.supprime_le; if (d !== day) { day = d; h += '<div class="plg-cd">' + plgE(d) + '</div>'; }
     if (!marked && sn && m.id > sn && !mine && !del) { marked = true; h += '<div class="plg-cn">Nouveaux messages</div>'; }
     h += del ? '<div class="plg-cm del' + (mine ? ' me' : '') + '"><span class="who">' + plgE(mine ? 'Moi' : m.auteur_nom) + '</span><i>Message supprimé</i><span class="at">' + plgChT(m.cree_le) + '</span></div>'
-      : '<div class="plg-cm' + (mine ? ' me' : '') + '">' + (mine ? '<button type="button" class="plg-cx" title="Supprimer ce message" aria-label="Supprimer ce message" onclick="plgChDel(' + m.id + ')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>' : '') + '<span class="who">' + plgE(mine ? 'Moi' : m.auteur_nom) + '</span>' + plgE(m.texte) + '<span class="at">' + plgChT(m.cree_le) + '</span></div>';
+      : '<div class="plg-cm' + (mine ? ' me' : '') + '">' + (mine ? '<button type="button" class="plg-cx" title="Supprimer ce message" aria-label="Supprimer ce message" onclick="plgChDel(' + m.id + ')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>' : '') + '<span class="who">' + plgE(mine ? 'Moi' : m.auteur_nom) + '</span>' + plgChPiece(m) + plgE(m.texte) + '<span class="at">' + plgChT(m.cree_le) + '</span></div>';
   });
   return h;
 }
@@ -11180,7 +11200,7 @@ function plgChPaint(R, down) {
 function plgChBody() {
   const R = PLG.resto, lv = plgChLvl(), dr = PLG.chat.draft[R] || '';
   return '<div class="plg-chat"><div class="plg-cl" id="plgCl">' + plgChList(R) + '</div>'
-    + (lv >= 2 ? '<div class="plg-cf"><textarea id="plgCt" rows="1" maxlength="1000" placeholder="Écrire à l\'équipe de ce restaurant…" aria-label="Message" oninput="plgChDraft(this)" onkeydown="plgChKey(event)">' + plgE(dr) + '</textarea><button type="button" class="plg-btn pri" id="plgCs" onclick="plgChSend()">Envoyer</button></div><div class="plg-mm" style="margin:0">Entrée envoie · Maj + Entrée = nouvelle ligne. Tu peux supprimer tes propres messages (corbeille) ; ils ne se modifient pas. Ils sont lus par toutes les personnes qui ont le planning de ce restaurant.</div>'
+    + (lv >= 2 ? '<div id="plgPjw">' + plgChPjHtml() + '</div><div class="plg-cf">' + plgChClipHtml() + '<textarea id="plgCt" rows="1" maxlength="1000" placeholder="Écrire un message…" aria-label="Message à l\'équipe de ce restaurant" oninput="plgChDraft(this)" onkeydown="plgChKey(event)">' + plgE(dr) + '</textarea><button type="button" class="plg-btn pri" id="plgCs" onclick="plgChSend()">Envoyer</button></div><div class="plg-mm" style="margin:0">Entrée envoie · Maj + Entrée = nouvelle ligne. <span class="plg-pjh"' + (PLG.chat.pieces ? '' : ' style="display:none"') + '>Le trombone joint une photo ou un PDF (10 Mo maximum). </span>Tu peux supprimer tes propres messages (corbeille) ; ils ne se modifient pas. Ils sont lus par toutes les personnes qui ont le planning de ce restaurant.</div>'
       : '<div class="plg-mm" style="margin:0">Lecture seulement : tu peux lire le fil, pas y écrire.</div>')
     + plgChNotifHtml() + '<div id="plgCmw">' + plgChMailHtml() + '</div><div id="plgCe" class="plg-mm" style="margin:0;color:var(--red)"></div></div>';
 }
@@ -11227,34 +11247,121 @@ function plgChNotify() {
 function plgChSum() {
   const R = PLG.resto, n = plgChUnread(R), c = PLG.chat.by[R];
   if (n) return n + ' nouveau' + (n > 1 ? 'x' : '') + ' message' + (n > 1 ? 's' : '');
-  if (c && c.loaded) { const L = c.msgs.filter(x => !x.supprime_le); if (!L.length) return c.msgs.length ? 'Messages supprimés' : 'Aucun message'; const m = L[L.length - 1], t = String(m.texte).replace(/\s+/g, ' '); return String(m.auteur_nom).split(' ')[0] + ' : ' + t.slice(0, 26) + (t.length > 26 ? '…' : ''); }
+  if (c && c.loaded) { const L = c.msgs.filter(x => !x.supprime_le); if (!L.length) return c.msgs.length ? 'Messages supprimés' : 'Aucun message'; const m = L[L.length - 1], t = (String(m.texte) || (m.piece_chemin ? (m.piece_type === 'application/pdf' ? 'PDF : ' + m.piece_nom : 'Photo') : '')).replace(/\s+/g, ' '); return String(m.auteur_nom).split(' ')[0] + ' : ' + t.slice(0, 26) + (t.length > 26 ? '…' : ''); }
   return 'Discussion de l\'équipe';
 }
 async function plgChDel(id) {                                                  // l'auteur efface son message (fonction planning_chat_delete) : il reste « Message supprimé » dans le fil
   const R = PLG.resto, er = document.getElementById('plgCe'); if (er) er.textContent = '';
-  if (!confirm('Supprimer ce message ?\nIl sera effacé pour tout le monde (il restera « Message supprimé » dans le fil).')) return;
+  const m0 = ((PLG.chat.by[R] || {}).msgs || []).find(x => x.id === id);
+  if (!confirm('Supprimer ce message ?\nIl sera effacé pour tout le monde' + (m0 && m0.piece_chemin ? ', avec sa pièce jointe' : '') + ' (il restera « Message supprimé » dans le fil).')) return;
   const r = await plgApi('/rest/v1/rpc/planning_chat_delete', 'POST', { f: PLG.FR, msg_id: id });
   if (!r.ok) { const e2 = document.getElementById('plgCe'); if (e2) e2.textContent = '✗ ' + ((r.j && r.j.message) || 'suppression impossible'); return; }
+  if (r.j && r.j.piece) { delete PLG.chat.urls[r.j.piece]; await plgChRemoveFile(r.j.piece); }
   PLG.chat.busy[R] = false; await plgChFetchNew(R);
 }
+// ── Pièces jointes (photo ou PDF) : stockage PRIVÉ « planning-chat » (supabase/migration_planning_chat_pieces.sql), mêmes droits que le chat ; une pièce par message.
+// Les photos sont réduites dans le navigateur (≈ 0,3 Mo) ; la lecture passe par des liens temporaires (1 h). Le trombone n'apparaît que si la base sait le faire.
+const PLG_PJ_MAX = 10 * 1024 * 1024, PLG_PJ_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+const plgChSvg = d => '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const PLG_PJ_ICO = { clip: plgChSvg('<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>'),
+  doc: plgChSvg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>'),
+  img: plgChSvg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>') };
+const plgChSize = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round((n || 0) / 1024)) + ' Ko';
+function plgChClipHtml() {
+  return '<label class="plg-clip" id="plgClip" title="Joindre une photo ou un PDF" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();document.getElementById(\'plgCfi\').click()}"' + (PLG.chat.pieces ? '' : ' style="display:none"') + '>' + PLG_PJ_ICO.clip
+    + '<input type="file" id="plgCfi" accept="application/pdf,image/*" style="display:none" aria-label="Joindre une photo ou un PDF" onchange="plgChPick(this)"></label>';
+}
+async function plgChPiecesCheck() {
+  if (PLG.chat.pieces === undefined && plgChLvl() >= 2) {
+    let r = null; try { r = await plgApi('/rest/v1/planning_chat?' + plgQ({ franchise: 'eq.' + PLG.FR, select: 'piece_chemin', limit: 1 })); } catch (e) { }
+    if (r && r.ok) PLG.chat.pieces = true; else if (r && r.status === 400) PLG.chat.pieces = false;      // colonne absente : la base n'a pas encore la migration
+  }
+  const c = document.getElementById('plgClip'); if (c) c.style.display = PLG.chat.pieces ? '' : 'none';
+  document.querySelectorAll('#espace-planning .plg-pjh').forEach(e => { e.style.display = PLG.chat.pieces ? '' : 'none'; });
+}
+function plgChPjHtml() {
+  const p = PLG.chat.pj[PLG.resto]; if (!p) return '';
+  return '<div class="plg-pj">' + (p.type === 'application/pdf' ? PLG_PJ_ICO.doc : PLG_PJ_ICO.img) + '<span>' + plgE(p.name) + ' · ' + plgChSize(p.blob.size) + '</span><button type="button" onclick="plgChPjClear()" title="Retirer la pièce jointe" aria-label="Retirer la pièce jointe">✕</button></div>';
+}
+function plgChPjPaint() { const w = document.getElementById('plgPjw'); if (w) w.innerHTML = plgChPjHtml(); }
+function plgChPjClear() { delete PLG.chat.pj[PLG.resto]; plgChPjPaint(); }
+async function plgChPrepare(f) {                                                // fichier choisi → { name, type, blob } prêt à envoyer, ou erreur lisible
+  const name = String(f.name || '').trim();
+  if (f.type === 'application/pdf' || /\.pdf$/i.test(name)) {
+    if (f.size > PLG_PJ_MAX) throw new Error('PDF trop lourd (' + plgChSize(f.size) + ', 10 Mo maximum).');
+    if (!f.size) throw new Error('ce fichier est vide.');
+    return { name: name || 'document.pdf', type: 'application/pdf', blob: f.slice(0, f.size, 'application/pdf') };
+  }
+  if (!intervIsImg(f)) throw new Error('seuls les photos et les PDF sont acceptés.');
+  let c; try { c = await intervCompress(f); } catch (e) { throw new Error('photo illisible : prends-la en JPEG.'); }
+  const m = /^data:([^;,]+);base64,(.*)$/.exec(String(c.data || ''));
+  if (!m || !PLG_PJ_TYPES.includes(m[1])) throw new Error('format de photo non lisible ici : prends-la en JPEG.');
+  const bin = atob(m[2]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const blob = new Blob([u8], { type: m[1] }); if (blob.size > PLG_PJ_MAX) throw new Error('photo trop lourde (10 Mo maximum).');
+  return { name: c.name || 'photo.jpg', type: m[1], blob };
+}
+async function plgChPick(input) {
+  const f = input.files && input.files[0]; input.value = ''; if (!f) return;
+  const R = PLG.resto, er = document.getElementById('plgCe'); if (er) er.textContent = '';
+  try { PLG.chat.pj[R] = await plgChPrepare(f); } catch (e) { delete PLG.chat.pj[R]; const e2 = document.getElementById('plgCe'); if (e2) e2.textContent = '✗ ' + e.message; }
+  plgChPjPaint(); const ta = document.getElementById('plgCt'); if (ta) ta.focus();
+}
+async function plgChUpload(R, p) {                                              // dépose le fichier dans MON dossier de ce restaurant (le serveur vérifie les droits, le type et la taille)
+  const tok = await SBA.token(); if (!tok) return { ok: false, status: 401, j: { message: 'session expirée' } };
+  let uid = ''; try { uid = JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || ''; } catch (e) { }
+  if (!uid) return { ok: false, status: 401, j: { message: 'session illisible : reconnecte-toi' } };
+  const ext = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp' }[p.type] || 'jpg';
+  const path = PLG.FR + '/' + R.replace(/ /g, '_') + '/' + uid + '/' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+  const r = await SBA.upload('/storage/v1/object/planning-chat/' + path.split('/').map(encodeURIComponent).join('/'), p.blob, tok, p.type);
+  if (!r.ok) return { ok: false, status: r.status, j: { message: 'fichier non envoyé' + (r.j && r.j.message ? ' (' + r.j.message + ')' : '') } };
+  return { ok: true, path };
+}
+async function plgChRemoveFile(path) { try { await plgApi('/storage/v1/object/planning-chat', 'DELETE', { prefixes: [path] }); } catch (e) { } }
+async function plgChSign(R) {                                                   // liens temporaires des pièces du fil ; renvoie true s'il faut redessiner
+  const c = PLG.chat.by[R]; if (!c) return false; const now = Date.now();
+  const need = c.msgs.filter(m => m.piece_chemin && !m.supprime_le).map(m => m.piece_chemin).filter(k => !(PLG.chat.urls[k] && PLG.chat.urls[k].exp > now + 120000));
+  if (!need.length) return false;
+  const r = await plgApi('/storage/v1/object/sign/planning-chat', 'POST', { expiresIn: 3600, paths: need });
+  if (!r.ok || !Array.isArray(r.j)) return false;
+  const base = String((FRANCHISE_CFG.auth && FRANCHISE_CFG.auth.supabase_url) || '').replace(/\/+$/, '') + '/storage/v1';
+  let got = false;
+  r.j.forEach(x => { const u = x && !x.error && (x.signedURL || x.signedUrl); if (u && x.path) { PLG.chat.urls[x.path] = { url: /^(https?|blob):/.test(u) ? u : base + encodeURI(u), exp: now + 3600000 }; got = true; } });
+  return got;
+}
+function plgChPiece(m) {
+  if (!m.piece_chemin) return '';
+  const u = (PLG.chat.urls[m.piece_chemin] || {}).url, img = /^image\//.test(m.piece_type || ''), nm = plgE(m.piece_nom || 'document');
+  if (img && u) return '<a class="plg-pimg" href="' + plgE(u) + '" target="_blank" rel="noopener" title="Ouvrir ' + nm + '"><img src="' + plgE(u) + '" alt="' + nm + '" loading="lazy" onload="plgChImgLoad()"></a>';
+  const inner = (img ? PLG_PJ_ICO.img : PLG_PJ_ICO.doc) + '<span><b>' + nm + '</b><small>' + (img ? 'Photo' : 'PDF') + ' · ' + plgChSize(m.piece_taille) + (u ? ' · ouvrir' : ' · chargement…') + '</small></span>';
+  return u ? '<a class="plg-pdoc" href="' + plgE(u) + '" target="_blank" rel="noopener">' + inner + '</a>' : '<span class="plg-pdoc">' + inner + '</span>';
+}
+function plgChImgLoad() { const el = document.getElementById('plgCl'); if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 280) el.scrollTop = el.scrollHeight; }      // une photo qui arrive ne fait pas perdre le bas du fil
 function plgChDraft(el) { PLG.chat.draft[PLG.resto] = el.value; el.style.height = 'auto'; el.style.height = Math.min(130, el.scrollHeight) + 'px'; }
 function plgChKey(e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); plgChSend(); } }
 async function plgChSend() {
   const R = PLG.resto, ta = document.getElementById('plgCt'), btn = document.getElementById('plgCs'), er = document.getElementById('plgCe');
-  if (!ta || PLG.chat.sending) return; const t = ta.value.trim(); if (!t) return;
-  PLG.chat.sending = true; if (btn) btn.disabled = true; if (er) er.textContent = '';
+  const p = PLG.chat.pj[R] || null;
+  if (!ta || PLG.chat.sending) return; const t = ta.value.trim(); if (!t && !p) return;
+  PLG.chat.sending = true; if (btn) { btn.disabled = true; if (p) btn.textContent = 'Envoi…'; } if (er) er.textContent = '';
   try {
-    const r = await plgApi('/rest/v1/rpc/planning_chat_post', 'POST', { f: PLG.FR, resto: R, msg: t });
-    if (!r.ok) { const e2 = document.getElementById('plgCe'); if (e2) e2.textContent = '✗ ' + ((r.j && r.j.message) || 'envoi impossible') + ' — ton message est conservé.'; return; }
+    let r, path = '';
+    if (p) {
+      const up = await plgChUpload(R, p);
+      if (up.ok) { path = up.path; r = await plgApi('/rest/v1/rpc/planning_chat_post_piece', 'POST', { f: PLG.FR, resto: R, msg: t, chemin: path, fichier: p.name }); } else r = up;
+      if (!r.ok && path) await plgChRemoveFile(path);                              // message refusé : le fichier envoyé ne reste pas orphelin
+    } else r = await plgApi('/rest/v1/rpc/planning_chat_post', 'POST', { f: PLG.FR, resto: R, msg: t });
+    if (!r.ok) { const e2 = document.getElementById('plgCe'); if (e2) e2.textContent = '✗ ' + ((r.j && r.j.message) || 'envoi impossible') + ' — ton message' + (p ? ' et ta pièce jointe sont conservés.' : ' est conservé.'); return; }
+    if (p) { delete PLG.chat.pj[R]; plgChPjPaint(); }
     plgChMail(R, r.j && r.j.id);
     PLG.chat.draft[R] = ''; const t2 = document.getElementById('plgCt'); if (t2 && R === PLG.resto) { t2.value = ''; t2.style.height = ''; }
     await plgChFetchNew(R); const el = document.getElementById('plgCl'); if (el) el.scrollTop = el.scrollHeight;
-  } finally { PLG.chat.sending = false; const b2 = document.getElementById('plgCs'); if (b2) b2.disabled = false; const t3 = document.getElementById('plgCt'); if (t3) t3.focus(); }
+  } finally { PLG.chat.sending = false; const b2 = document.getElementById('plgCs'); if (b2) { b2.disabled = false; b2.textContent = 'Envoyer'; } const t3 = document.getElementById('plgCt'); if (t3) t3.focus(); }
 }
 async function plgChOpen() {                                                    // la tuile vient de s'ouvrir (ou le restaurant a changé alors qu'elle est ouverte)
   const R = PLG.resto; if (!R || !plgChOn()) return;
   const c = PLG.chat.by[R] || (PLG.chat.by[R] = { msgs: [], last: 0, loaded: false, seenAtOpen: 0 }); c.seenAtOpen = PLG.chat.seen[R] || 0;
   await plgChFetchNew(R); plgChMarkSeen(R); plgChPaint(R, true); const ta = document.getElementById('plgCt'); if (ta) ta.focus();
+  plgChPiecesCheck();
   plgChMailLoad();
   plgChBadges();
 }
@@ -12309,7 +12416,7 @@ function switchEspace(name) {
 
 <!-- ════════ DÉTECTION DE MISE À JOUR ════════ -->
 <script>
-const BUILD_VERSION = '20261206-182557';
+const BUILD_VERSION = '20261208-180044';
 (function () {
   if (BUILD_VERSION === '__BUILD' + '_VERSION__') return; // template non généré
   try {
