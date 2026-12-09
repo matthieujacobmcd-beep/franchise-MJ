@@ -3382,15 +3382,16 @@ async function lvLoadMine(r, Y) {                                               
   const now = wfCollect(r, Y); if (!LV.shown[key] && wfHasContent(now) && lvLinesSig(now) !== lvLinesSig(P)) wfSafeSave(r, Y, now, P);       // l'écran d'avant reste gardé de côté sur l'appareil
   lvApply(r, P, await lvSals(r, Y, my, j.record.salaires), my); LV.sig[key] = wfSig(r, Y); lvBaseSet(r, Y, my, j.record.version, P); delete LV.shown[key]; delete LV.stash[key]; delete LV.stale[key]; return true;
 }
-async function lvCopyAsMine(r, Y, level) {                                                    // le propriétaire qui passe devant démarre d'une copie de la dernière saisie existante
+async function lvCopyAsMine(r, Y, level, dirty) {                                            // le propriétaire qui passe devant (ou le franchisé qui s'aligne) démarre d'une copie de la dernière saisie existante ; dirty = l'écran reste « à enregistrer »
   const key = lvK(r, Y), j = await lvCall('load', r, Y, { niveau: level }); if (!j.ok || !j.record) return false;
   const P = wfParse(j.record.donnees); if (!P) return false;
   const now = wfCollect(r, Y); if (wfHasContent(now)) wfSafeSave(r, Y, now, P);                 // ce qui était à l'écran est gardé de côté sur l'appareil
-  lvApply(r, P, await lvSals(r, Y, level, j.record.salaires), level); LV.sig[key] = wfSig(r, Y); return true;
+  lvApply(r, P, await lvSals(r, Y, level, j.record.salaires), level); if (!dirty) LV.sig[key] = wfSig(r, Y); return true;
 }
 async function lvCopyClick(level) {
   const r = curResto, Y = lvYearOf(); if (!confirm(`Partir de la saisie du ${LV_NAME[level]} ?\nCe qui est à l'écran et non enregistré est remplacé (une copie reste gardée de côté sur cet appareil).`)) return;
-  const ok = await lvCopyAsMine(r, Y, level); lvMsg(r, Y, ok ? 'ok' : 'err', ok ? 'La saisie du ' + LV_NAME[level] + ' est à l\'écran : modifie-la puis enregistre.' : 'Impossible de charger cette saisie.');
+  const feeder = lvFeeder(r), ok = await lvCopyAsMine(r, Y, level, feeder);
+  lvMsg(r, Y, ok ? 'ok' : 'err', ok ? 'La saisie du ' + LV_NAME[level] + ' est à l\'écran : ' + (feeder ? 'vérifie-la puis enregistre (ta version enregistrée ne change qu\'à l\'enregistrement).' : 'modifie-la puis enregistre.') : 'Impossible de charger cette saisie.');
 }
 async function lvEnter(r, Y) {                                                               // à l'ouverture d'un écran : l'écran suit l'état ; AUCUNE écriture
   if (!r || !Y || LV.entering) return; LV.entering = true;
@@ -3685,7 +3686,7 @@ function lvBarHtml(r, Y) {
     const pvr = i > 0 ? lvRow(r, Y, ch[i - 1]) : null, bypass = lvIsOwner(r) && i > 0 && !(pvr && (pvr.statut === 'valide' || pvr.statut === 'publie'));
     head = `<b>Ta saisie (${LV_NAME[my]})</b>${lvIsOwner(r) ? ' <span class="hint" style="margin:0">· correction exceptionnelle (motif : ' + escH(LV.reason[key] || '') + ')</span>' : ''} — ${mrow ? 'dernier enregistrement : ' + wfDate(mrow.at) : 'pas encore enregistrée'}. <span id="lvDirty">${lvDirtyHtml(unsaved, unsaved ? lvDraftAt(r, Y) : null)}</span>`;
     if (lvFeeder(r)) head += ` <span class="hint" style="margin:0">· ce que tu enregistres alimente automatiquement le ${ch.slice(0, i).map(n => LV_NAME[n]).join(' et le ')} (jamais ce qui est déjà validé, jamais leurs propres modifications).</span>`;
-    let lowK = null; if (bypass && !mrow) for (let k = i - 1; k >= 0; k--) if (lvRow(r, Y, ch[k])) { lowK = ch[k]; break; }
+    let lowK = null; if ((bypass && !mrow) || lvFeeder(r)) for (let k = i - 1; k >= 0; k--) if (lvRow(r, Y, ch[k])) { lowK = ch[k]; break; }       // le franchisé peut toujours s'aligner sur la saisie du niveau d'en dessous (sa version « en avance » ne contient parfois que les valeurs par défaut)
     const canVal = lvPrevOk(r, Y);
     act = `<button class="lv-btn p" onclick="lvSave()">Enregistrer</button>` + (canVal ? `<button class="lv-btn p" onclick="lvValidate()">Valider${next ? ' et envoyer au ' + LV_NAME[next] : ' et publier'}</button>` : `<span class="hint" style="margin:8px 6px 0 0">Valider : possible après la validation du ${LV_NAME[ch[i - 1]] || 'niveau précédent'}.</span>`);
     if (lowK) act += `<button class="lv-btn" onclick="lvCopyClick('${lowK}')">Partir de la saisie du ${LV_NAME[lowK]}</button>`;
@@ -3947,7 +3948,8 @@ function bcDismiss() { const x = BC.byKey[bcKey(curResto, +SIM.ty)]; if (!x) ret
 })();
 // ══ BUDGET & PNL — VISION FRANCHISE : tous les restaurants côte à côte (année complète), une fois les budgets finalisés ══
 // Lecture seule : aucune écriture, aucun brouillon touché. Pour chaque restaurant de MON périmètre on lit la version du circuit par niveaux (lv_load) :
-//   • « finalisé » = la version du franchisé est PUBLIÉE ; sinon on affiche la version la plus avancée du circuit, marquée « provisoire » (le total Franchise l'est alors aussi) ;
+//   • « finalisé » = la version du franchisé est PUBLIÉE ; sinon on affiche la version du niveau EN COURS du circuit (le premier niveau pas encore validé : c'est celle qui est travaillée et que voit le restaurant), marquée « provisoire » (le total Franchise l'est alors aussi).
+//     Une saisie du franchisé enregistrée « en avance » (avant la validation du niveau d'en dessous) n'est donc pas affichée tant que ce n'est pas son tour ;
 //   • le compte de résultat est recalculé avec le même moteur que l'onglet (bdCompute) à partir du contenu de la version (hypothèses + prévision de CA jour par jour) et des salaires auxquels j'ai droit.
 const BDF = { on: false, loading: false, data: null, year: null, err: '', mode: (() => { try { return localStorage.getItem('fpy_bdf_mode') || 'ep'; } catch (e) { return 'ep'; } })() };
 const bdfLvlName = { directeur: 'directeur', superviseur: 'superviseur', franchise: 'franchisé' };
@@ -3962,6 +3964,11 @@ const BDF_IC = {
   alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'
 };
 const bdfIco = (n, s = 14, mr = 6) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none;vertical-align:-${Math.round(s / 6)}px;margin-right:${mr}px" aria-hidden="true">${BDF_IC[n]}</svg>`;
+function bdfLevel(r, Y) {                                                    // niveau dont la version est affichée : le premier niveau (dans l'ordre du circuit) qui existe et n'est pas encore validé ; sinon le dernier niveau validé ou publié
+  const ch = lvChain(r); let pick = null;
+  for (let i = 0; i < ch.length; i++) { const row = lvRow(r, Y, ch[i]); if (!row) continue; pick = ch[i]; if (row.statut === 'en_cours') break; }
+  return pick;
+}
 function bdfAvail() { try { return typeof lvCall === 'function' && typeof lvRefresh === 'function' && LV.backend !== false && RESTOS.length > 1 && RESTOS.some(x => lvCanView(x[0])); } catch (e) { return false; } }
 function bdfOpen() { BDF.on = true; renderBudget(); }
 function bdfClose() { BDF.on = false; renderBudget(); }
@@ -3988,7 +3995,7 @@ async function bdfLoad(Ty) {
     for (const [r, nm] of RESTOS) {
       const rec = { r, nm, state: 'none', level: null, T: null, err: '' }; out.push(rec);
       if (!lvCanView(r)) { rec.state = 'lock'; continue; }
-      const ch = lvChain(r); let lvl = null; for (let i = ch.length - 1; i >= 0; i--) if (lvRow(r, Y, ch[i])) { lvl = ch[i]; break; }
+      const lvl = bdfLevel(r, Y);
       if (!lvl) continue;
       rec.level = lvl; const row = lvRow(r, Y, lvl); rec.state = (lvl === 'franchise' && row.statut === 'publie') ? 'final' : 'prov';
       try { const j = await lvCall('load', r, Y, { niveau: lvl }); if (!j.ok || !j.record) throw new Error(j.error || 'aucune version'); const c = await bdfCompute(r, Y, lvl, j); rec.T = c.T; rec.at = c.at; rec.by = c.by; rec.version = c.version; }
@@ -4012,12 +4019,12 @@ function bdfRender() {
   const D = BDF.data, withT = D.filter(x => x.T), nFinal = D.filter(x => x.state === 'final').length, nTot = D.filter(x => x.state !== 'lock').length, allFinal = nTot > 0 && nFinal === nTot;
   const tot = {}; for (const x of BD_LINES) tot[x.k] = withT.reduce((a, d) => a + (d.T[x.k] || 0), 0);
   const mode = BDF.mode, fmtC = (n, a) => { const pc = a ? bdP(n / a) : '—'; return mode === 'e' ? bdE(n) : mode === 'p' ? pc : `${bdE(n)}<span class="bd-pc">${pc}</span>`; };
-  const badge = x => x.state === 'final' ? `<span style="color:#15803d;font-weight:800">${bdfIco('ok', 11, 4)}Finalisé</span>` : x.state === 'prov' ? `<span style="color:#b45309;font-weight:800" title="Version la plus avancée du circuit : ${bdfLvlName[x.level] || x.level}">${bdfIco('clock', 11, 4)}Provisoire · ${bdfLvlName[x.level] || x.level}</span>` : x.state === 'lock' ? `<span style="color:var(--muted)">${bdfIco('lock', 11, 4)}hors accès</span>` : x.state === 'err' ? `<span style="color:var(--red)" title="${escH(x.err)}">${bdfIco('alert', 11, 4)}illisible</span>` : '<span style="color:var(--muted)">— aucune saisie</span>';
+  const badge = x => x.state === 'final' ? `<span style="color:#15803d;font-weight:800">${bdfIco('ok', 11, 4)}Finalisé</span>` : x.state === 'prov' ? `<span style="color:#b45309;font-weight:800" title="Version du niveau en cours du circuit : ${bdfLvlName[x.level] || x.level}">${bdfIco('clock', 11, 4)}Provisoire · ${bdfLvlName[x.level] || x.level}</span>` : x.state === 'lock' ? `<span style="color:var(--muted)">${bdfIco('lock', 11, 4)}hors accès</span>` : x.state === 'err' ? `<span style="color:var(--red)" title="${escH(x.err)}">${bdfIco('alert', 11, 4)}illisible</span>` : '<span style="color:var(--muted)">— aucune saisie</span>';
   const cols = D.map(x => `<th style="min-width:118px"><span style="text-transform:none;font-size:.72rem;color:var(--text)">${escH(x.nm)}</span><br><span style="text-transform:none;font-weight:600;font-size:.62rem">${badge(x)}</span></th>`).join('');
   const rows = BD_LINES.map(x => { const cls = x.b ? (['pac', 'cf', 'rn'].includes(x.k) ? 'k' : 'b') : '';
     return `<tr class="${cls}"><td>${x.l}</td>${D.map(d => `<td>${d.T ? fmtC(d.T[x.k], d.T.alim) : '—'}</td>`).join('')}<td><b>${withT.length ? fmtC(tot[x.k], tot.alim) : '—'}</b></td></tr>`; }).join('');
   const banner = allFinal ? `<div class="entry-banner" style="display:block;margin:0 0 10px;background:#dcfce7;color:#166534;border:1.5px solid #86efac">${bdfIco('ok', 16, 8)}Les ${nFinal} budgets ${Ty} sont finalisés (publiés par le franchisé) : la vision Franchise est définitive.</div>`
-    : `<div class="entry-banner" style="display:block;margin:0 0 10px;background:#fef3c7;color:#92400e;border:1.5px solid #fcd34d">${bdfIco('clock', 16, 8)}Vision <b>provisoire</b> : ${nTot - nFinal} restaurant${nTot - nFinal > 1 ? 's' : ''} sur ${nTot} ${nTot - nFinal > 1 ? 'n\'ont' : 'n\'a'} pas encore de budget finalisé (version la plus avancée du circuit affichée). Le total Franchise est définitif quand tous sont finalisés.</div>`;
+    : `<div class="entry-banner" style="display:block;margin:0 0 10px;background:#fef3c7;color:#92400e;border:1.5px solid #fcd34d">${bdfIco('clock', 16, 8)}Vision <b>provisoire</b> : ${nTot - nFinal} restaurant${nTot - nFinal > 1 ? 's' : ''} sur ${nTot} ${nTot - nFinal > 1 ? 'n\'ont' : 'n\'a'} pas encore de budget finalisé (version du niveau en cours affichée). Le total Franchise est définitif quand tous sont finalisés.</div>`;
   const sw = (m, l, rd) => `<button class="step" style="border-radius:${rd};${mode === m ? 'background:#7c3aed;color:#fff;border-color:#7c3aed' : ''}" type="button" onclick="bdfMode('${m}')">${l}</button>`;
   pn.innerHTML = tog + head + banner + `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px"><span style="display:inline-flex">${sw('e', '€', '8px 0 0 8px')}${sw('ep', '€ + %', '0')}${sw('p', '% du CA alim.', '0 8px 8px 0')}</span><button class="step" type="button" onclick="BDF.data=null;renderBudget()" title="Relire les budgets">${bdfIco('refresh')}Actualiser</button><button class="step" type="button" onclick="bdfExcel()" title="Télécharger le tableau au format Excel (montants et % du CA alimentaire)">${bdfIco('dl')}Exporter Excel</button><button class="step" type="button" onclick="bdfPdf()" title="Aperçu A4 paysage : imprimer ou enregistrer en PDF">${bdfIco('print')}PDF / Imprimer</button></div>
     <div style="overflow-x:auto;border:1.5px solid var(--border);border-radius:12px"><table class="bd" style="min-width:${260 + 118 * (D.length + 1)}px"><thead><tr><th>Année ${Ty}</th>${cols}<th style="min-width:130px"><span style="text-transform:none;font-size:.72rem;color:var(--text)">Franchise</span><br><span style="text-transform:none;font-weight:600;font-size:.62rem">${allFinal ? `<span style="color:#15803d;font-weight:800">${bdfIco('ok', 11, 4)}Définitif</span>` : `<span style="color:#b45309;font-weight:800">${bdfIco('clock', 11, 4)}Provisoire</span>`}</span></th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -4046,7 +4053,7 @@ function bdfXlsxBook() {                                                    // c
     const aoa = [[title + (pct ? ' — en % du CA alimentaire' : ' — montants annuels en €')], [(allFinal ? 'Définitif : tous les budgets sont finalisés' : 'PROVISOIRE : au moins un restaurant n\'a pas de budget finalisé') + ' · établi le ' + bdfStamp()], [],
       ['Ligne'].concat(D.map(x => x.nm), ['Franchise']), ['Statut'].concat(D.map(bdfStatusTxt), [allFinal ? 'Définitif' : 'Provisoire'])];
     for (const x of BD_LINES) aoa.push([x.l].concat(D.map(d => d.T ? (pct ? (d.T.alim ? d.T[x.k] / d.T.alim : null) : Math.round(d.T[x.k])) : null), [withT.length ? (pct ? (tot.alim ? tot[x.k] / tot.alim : null) : Math.round(tot[x.k])) : null]));
-    aoa.push([], ['% = part du CA alimentaire de la colonne. Les salaires par poste ne sont repris que si votre accès y donne droit. Source : version la plus avancée du circuit de validation de chaque restaurant.']);
+    aoa.push([], ['% = part du CA alimentaire de la colonne. Les salaires par poste ne sont repris que si votre accès y donne droit. Source : version du niveau en cours du circuit de validation de chaque restaurant.']);
     const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 42 }].concat(Array(N + 1).fill({ wch: 17 })); ws['!rows'] = [{ hpt: 22 }];
     ws['A1'].s = { font: { bold: true, sz: 14 } }; ws['A2'].s = { font: { italic: true, color: { rgb: allFinal ? '166534' : '9A3412' } } };
     for (let c = 0; c <= N + 1; c++) { const a = XLSX.utils.encode_cell({ r: 3, c }); if (ws[a]) ws[a].s = head; const b = XLSX.utils.encode_cell({ r: 4, c }); if (ws[b]) ws[b].s = { font: { italic: true, sz: 9 }, alignment: { horizontal: c ? 'center' : 'left', wrapText: true } }; }
@@ -4091,7 +4098,7 @@ tr.b td{font-weight:800;background:#e7eefb}tr.k td{font-weight:800;background:#e
 <div class="hint">Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF » (ou votre imprimante), format A4 paysage (sur Safari, choisissez l'orientation « Paysage »). Le tableau est ajusté à la largeur de la page ; s'il est long, il continue sur la page suivante avec ses titres.</div>
 <div class="wrap"><div class="pg" id="pg"><div class="sheet" id="sheet"><h1>${E('Budget & PNL · Vision Franchise ' + Ty)}</h1><div class="sub">${allFinal ? 'Définitif : tous les budgets sont finalisés' : 'PROVISOIRE : au moins un restaurant n\'a pas de budget finalisé'} · établi le ${bdfStamp()} · % = part du CA alimentaire</div>
 <table><thead><tr><th>Année ${Ty}</th>${th}</tr></thead><tbody>${rows}</tbody></table>
-<div class="note">Montants annuels du compte de résultat prévisionnel de chaque restaurant (version la plus avancée du circuit de validation ; « Finalisé » = publié par le franchisé). Les salaires par poste ne sont repris que si l'accès de la personne y donne droit.</div></div></div></div>`;
+<div class="note">Montants annuels du compte de résultat prévisionnel de chaque restaurant (version du niveau en cours du circuit de validation ; « Finalisé » = publié par le franchisé). Les salaires par poste ne sont repris que si l'accès de la personne y donne droit.</div></div></div></div>`;
   document.body.appendChild(host);
   const st = document.createElement('style'); st.id = 'bdfCss';
   st.textContent = '@page{size:A4 landscape;margin:8mm}@media print{body.bdf-on>*:not(#bdfOv){display:none!important}body.bdf-on{min-height:0!important;margin:0!important;padding:0!important;background:#fff!important;overflow:visible!important}#bdfOv{position:static!important;inset:auto!important;overflow:visible!important;background:#fff!important}}';
